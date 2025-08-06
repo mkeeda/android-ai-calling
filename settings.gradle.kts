@@ -19,5 +19,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Client App"
+rootProject.name = "Android MCP Sample"
 include(":client-app")
+include(":common-aidl")
+include(":server-app")
