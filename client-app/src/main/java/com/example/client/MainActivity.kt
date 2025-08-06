@@ -13,34 +13,49 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.client.ui.theme.ClientAppTheme
-import com.example.common.IRemoteService
-import kotlinx.coroutines.launch
+import com.example.common.ITodoService
+import com.example.common.TodoItem
+import java.text.SimpleDateFormat
+import java.util.*
 
 class MainActivity : ComponentActivity() {
-    private var remoteService: IRemoteService? = null
+    private var todoService: ITodoService? = null
     private var isConnected by mutableStateOf(false)
-    private var statusMessage by mutableStateOf("Not connected")
-    private var lastResult by mutableStateOf("")
+    private var statusMessage by mutableStateOf("Not connected to Server App")
+    private var todos by mutableStateOf(listOf<TodoItem>())
+    private var todoCount by mutableStateOf(0)
+    private var completedCount by mutableStateOf(0)
+    private var serverPid by mutableStateOf(0)
+    private var lastRefresh by mutableStateOf("")
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(className: ComponentName, service: IBinder) {
-            remoteService = IRemoteService.Stub.asInterface(service)
+            todoService = ITodoService.Stub.asInterface(service)
             isConnected = true
-            statusMessage = "Connected to Remote Service"
-            Log.d("MainActivity", "Service connected")
+            statusMessage = "Connected to Server App's TODO Service"
+            refreshData()
+            Log.d("MainActivity", "TodoService connected")
         }
 
         override fun onServiceDisconnected(className: ComponentName) {
-            remoteService = null
+            todoService = null
             isConnected = false
-            statusMessage = "Disconnected from Remote Service"
-            Log.d("MainActivity", "Service disconnected")
+            statusMessage = "Disconnected from Server App"
+            Log.d("MainActivity", "TodoService disconnected")
         }
     }
 
@@ -49,17 +64,34 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             ClientAppTheme {
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    MainScreen(
+                Scaffold(
+                    modifier = Modifier.fillMaxSize(),
+                    topBar = {
+                        CenterAlignedTopAppBar(
+                            title = {
+                                Text(
+                                    "TODO Viewer",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            },
+                            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer
+                            )
+                        )
+                    }
+                ) { innerPadding ->
+                    TodoViewerScreen(
                         modifier = Modifier.padding(innerPadding),
                         isConnected = isConnected,
                         statusMessage = statusMessage,
-                        lastResult = lastResult,
+                        todos = todos,
+                        todoCount = todoCount,
+                        completedCount = completedCount,
+                        serverPid = serverPid,
+                        lastRefresh = lastRefresh,
                         onConnect = { connectToService() },
                         onDisconnect = { disconnectFromService() },
-                        onCallAdd = { callAddMethod() },
-                        onCallProcessText = { callProcessTextMethod() },
-                        onGetPid = { getPid() }
+                        onRefresh = { refreshData() }
                     )
                 }
             }
@@ -67,14 +99,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun connectToService() {
-        val intent = Intent("com.example.server.RemoteService").apply {
+        val intent = Intent("com.example.server.TodoService").apply {
             setPackage("com.example.server")
         }
         
         try {
             val result = bindService(intent, connection, Context.BIND_AUTO_CREATE)
             if (!result) {
-                statusMessage = "Failed to bind service - Server app may not be installed"
+                statusMessage = "Failed to bind service - Server App may not be installed"
                 Log.e("MainActivity", "Failed to bind service")
             }
         } catch (e: Exception) {
@@ -88,37 +120,26 @@ class MainActivity : ComponentActivity() {
             unbindService(connection)
             isConnected = false
             statusMessage = "Disconnected"
+            todos = emptyList()
+            todoCount = 0
+            completedCount = 0
         }
     }
 
-    private fun callAddMethod() {
+    private fun refreshData() {
         try {
-            val result = remoteService?.add(5, 3)
-            lastResult = "5 + 3 = $result"
+            todos = todoService?.getAllTodos() ?: emptyList()
+            todoCount = todoService?.getTodoCount() ?: 0
+            completedCount = todoService?.getCompletedCount() ?: 0
+            serverPid = todoService?.pid ?: 0
+            
+            val dateFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+            lastRefresh = dateFormat.format(Date())
+            
+            Log.d("MainActivity", "Data refreshed - ${todos.size} todos")
         } catch (e: RemoteException) {
-            lastResult = "Error calling add: ${e.message}"
-            Log.e("MainActivity", "Error calling add", e)
-        }
-    }
-
-    private fun callProcessTextMethod() {
-        try {
-            val result = remoteService?.processText("Hello AIDL")
-            lastResult = result ?: "null response"
-        } catch (e: RemoteException) {
-            lastResult = "Error calling processText: ${e.message}"
-            Log.e("MainActivity", "Error calling processText", e)
-        }
-    }
-
-    private fun getPid() {
-        try {
-            val remotePid = remoteService?.pid
-            val localPid = Process.myPid()
-            lastResult = "Client PID: $localPid\nServer PID: $remotePid"
-        } catch (e: RemoteException) {
-            lastResult = "Error getting PID: ${e.message}"
-            Log.e("MainActivity", "Error getting PID", e)
+            statusMessage = "Error communicating with service: ${e.message}"
+            Log.e("MainActivity", "Error refreshing data", e)
         }
     }
 
@@ -131,29 +152,25 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun MainScreen(
+fun TodoViewerScreen(
     modifier: Modifier = Modifier,
     isConnected: Boolean,
     statusMessage: String,
-    lastResult: String,
+    todos: List<TodoItem>,
+    todoCount: Int,
+    completedCount: Int,
+    serverPid: Int,
+    lastRefresh: String,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
-    onCallAdd: () -> Unit,
-    onCallProcessText: () -> Unit,
-    onGetPid: () -> Unit
+    onRefresh: () -> Unit
 ) {
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(16.dp)
     ) {
-        Text(
-            text = "AIDL Client App",
-            style = MaterialTheme.typography.headlineMedium
-        )
-        
+        // 接続状態カード
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
@@ -168,94 +185,234 @@ fun MainScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = "Connection Status",
-                    style = MaterialTheme.typography.titleMedium
+                    text = "📱 Client Status (Read-Only)",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = statusMessage,
                     style = MaterialTheme.typography.bodyMedium
                 )
+                
+                if (isConnected) {
+                    Divider(modifier = Modifier.padding(vertical = 4.dp))
+                    
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text(
+                                text = "🔗 Inter-Process Communication",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Client PID: ${Process.myPid()}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Text(
+                                text = "Server PID: $serverPid",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "📊 Server Data",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "Total: $todoCount",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Text(
+                                text = "Completed: $completedCount",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            if (lastRefresh.isNotEmpty()) {
+                                Text(
+                                    text = "Updated: $lastRefresh",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
         
+        Spacer(modifier = Modifier.height(16.dp))
+        
+        // アクションボタン
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Button(
-                onClick = onConnect,
-                modifier = Modifier.weight(1f),
-                enabled = !isConnected
-            ) {
-                Text("Connect")
-            }
-            
-            Button(
-                onClick = onDisconnect,
-                modifier = Modifier.weight(1f),
-                enabled = isConnected
-            ) {
-                Text("Disconnect")
-            }
-        }
-        
-        Divider()
-        
-        Text(
-            text = "AIDL Methods",
-            style = MaterialTheme.typography.titleMedium
-        )
-        
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Button(
-                onClick = onCallAdd,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = isConnected
-            ) {
-                Text("Call add(5, 3)")
-            }
-            
-            Button(
-                onClick = onCallProcessText,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = isConnected
-            ) {
-                Text("Call processText(\"Hello AIDL\")")
-            }
-            
-            Button(
-                onClick = onGetPid,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = isConnected
-            ) {
-                Text("Get Process IDs")
-            }
-        }
-        
-        if (lastResult.isNotEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+            if (!isConnected) {
+                Button(
+                    onClick = onConnect,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Text(
-                        text = "Result",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        text = lastResult,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
+                    Text("Connect to Server App")
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onDisconnect,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Disconnect")
+                }
+                
+                Button(
+                    onClick = onRefresh
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Refresh")
                 }
             }
+        }
+        
+        Spacer(modifier = Modifier.height(16.dp))
+        
+        // TODOリスト表示
+        Card(
+            modifier = Modifier.fillMaxSize(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            )
+        ) {
+            Column(
+                modifier = Modifier.padding(8.dp)
+            ) {
+                // ヘッダー
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "📝 TODOs from Server App",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    
+                    if (isConnected && todos.isNotEmpty()) {
+                        Text(
+                            text = "${todos.size} items",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                
+                Divider()
+                
+                // リスト表示
+                LazyColumn {
+                    items(todos, key = { it.id }) { todo ->
+                        TodoViewCard(todo = todo)
+                    }
+                    
+                    if (todos.isEmpty()) {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(32.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isConnected) 
+                                        "No todos from Server App yet.\nAdd some in the Server App!" 
+                                    else 
+                                        "Connect to Server App to view todos",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TodoViewCard(todo: TodoItem) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (todo.isCompleted) 
+                MaterialTheme.colorScheme.surfaceVariant 
+            else 
+                MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // 完了状態アイコン (読み取り専用)
+            Icon(
+                Icons.Default.Check,
+                contentDescription = if (todo.isCompleted) "Completed" else "Pending",
+                tint = if (todo.isCompleted) 
+                    MaterialTheme.colorScheme.primary 
+                else 
+                    MaterialTheme.colorScheme.outline,
+                modifier = Modifier.size(24.dp)
+            )
+            
+            Spacer(modifier = Modifier.width(12.dp))
+            
+            // TODOテキスト
+            Column(
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = todo.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    textDecoration = if (todo.isCompleted) TextDecoration.LineThrough else null,
+                    color = if (todo.isCompleted) 
+                        MaterialTheme.colorScheme.onSurfaceVariant 
+                    else 
+                        MaterialTheme.colorScheme.onSurface
+                )
+                if (todo.description.isNotEmpty()) {
+                    Text(
+                        text = todo.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textDecoration = if (todo.isCompleted) TextDecoration.LineThrough else null
+                    )
+                }
+                
+                // 作成日時表示
+                val dateFormat = SimpleDateFormat("MM/dd HH:mm", Locale.getDefault())
+                Text(
+                    text = "Created: ${dateFormat.format(Date(todo.createdAt))}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                )
+            }
+            
+            // 読み取り専用表示
+            Text(
+                text = "👁️",
+                style = MaterialTheme.typography.bodySmall
+            )
         }
     }
 }
