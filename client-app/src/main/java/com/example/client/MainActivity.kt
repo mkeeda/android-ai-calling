@@ -18,14 +18,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.client.chat.ChatScreen
+import com.example.client.chat.ChatViewModel
 import com.example.client.ui.theme.ClientAppTheme
 import com.example.common.ITodoService
 import com.example.common.TodoItem
@@ -41,6 +47,7 @@ class MainActivity : ComponentActivity() {
     private var completedCount by mutableStateOf(0)
     private var serverPid by mutableStateOf(0)
     private var lastRefresh by mutableStateOf("")
+    private lateinit var chatViewModel: ChatViewModel
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(className: ComponentName, service: IBinder) {
@@ -48,6 +55,10 @@ class MainActivity : ComponentActivity() {
             isConnected = true
             statusMessage = "Connected to Server App's TODO Service"
             refreshData()
+            // ChatViewModelにもサービスを設定
+            if (::chatViewModel.isInitialized) {
+                chatViewModel.setTodoService(todoService)
+            }
             Log.d("MainActivity", "TodoService connected")
         }
 
@@ -55,6 +66,10 @@ class MainActivity : ComponentActivity() {
             todoService = null
             isConnected = false
             statusMessage = "Disconnected from Server App"
+            // ChatViewModelにもサービス切断を通知
+            if (::chatViewModel.isInitialized) {
+                chatViewModel.setTodoService(null)
+            }
             Log.d("MainActivity", "TodoService disconnected")
         }
     }
@@ -63,37 +78,27 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
+            // ChatViewModelを作成
+            chatViewModel = viewModel<ChatViewModel>()
+            // 初回接続時にサービスを設定
+            LaunchedEffect(todoService) {
+                chatViewModel.setTodoService(todoService)
+            }
+            
             ClientAppTheme {
-                Scaffold(
-                    modifier = Modifier.fillMaxSize(),
-                    topBar = {
-                        CenterAlignedTopAppBar(
-                            title = {
-                                Text(
-                                    "TODO Viewer",
-                                    fontWeight = FontWeight.Bold
-                                )
-                            },
-                            colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer
-                            )
-                        )
-                    }
-                ) { innerPadding ->
-                    TodoViewerScreen(
-                        modifier = Modifier.padding(innerPadding),
-                        isConnected = isConnected,
-                        statusMessage = statusMessage,
-                        todos = todos,
-                        todoCount = todoCount,
-                        completedCount = completedCount,
-                        serverPid = serverPid,
-                        lastRefresh = lastRefresh,
-                        onConnect = { connectToService() },
-                        onDisconnect = { disconnectFromService() },
-                        onRefresh = { refreshData() }
-                    )
-                }
+                MainScreen(
+                    isConnected = isConnected,
+                    statusMessage = statusMessage,
+                    todos = todos,
+                    todoCount = todoCount,
+                    completedCount = completedCount,
+                    serverPid = serverPid,
+                    lastRefresh = lastRefresh,
+                    onConnect = { connectToService() },
+                    onDisconnect = { disconnectFromService() },
+                    onRefresh = { refreshData() },
+                    chatViewModel = chatViewModel
+                )
             }
         }
     }
@@ -149,6 +154,88 @@ class MainActivity : ComponentActivity() {
         }
         super.onDestroy()
     }
+}
+
+@Composable
+fun MainScreen(
+    isConnected: Boolean,
+    statusMessage: String,
+    todos: List<TodoItem>,
+    todoCount: Int,
+    completedCount: Int,
+    serverPid: Int,
+    lastRefresh: String,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onRefresh: () -> Unit,
+    chatViewModel: ChatViewModel
+) {
+    var selectedTab by remember { mutableStateOf(TabItem.TODO_LIST) }
+    
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = {
+                    Text(
+                        "TODO Client App",
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                )
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                TabItem.values().forEach { tab ->
+                    NavigationBarItem(
+                        selected = selectedTab == tab,
+                        onClick = { selectedTab = tab },
+                        icon = {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.title
+                            )
+                        },
+                        label = {
+                            Text(tab.title)
+                        }
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        when (selectedTab) {
+            TabItem.TODO_LIST -> {
+                TodoViewerScreen(
+                    modifier = Modifier.padding(innerPadding),
+                    isConnected = isConnected,
+                    statusMessage = statusMessage,
+                    todos = todos,
+                    todoCount = todoCount,
+                    completedCount = completedCount,
+                    serverPid = serverPid,
+                    lastRefresh = lastRefresh,
+                    onConnect = onConnect,
+                    onDisconnect = onDisconnect,
+                    onRefresh = onRefresh
+                )
+            }
+            TabItem.AI_CHAT -> {
+                ChatScreen(
+                    viewModel = chatViewModel,
+                    modifier = Modifier.padding(innerPadding)
+                )
+            }
+        }
+    }
+}
+
+enum class TabItem(val title: String, val icon: ImageVector) {
+    TODO_LIST("TODO一覧", Icons.Default.List),
+    AI_CHAT("AIチャット", Icons.Default.Add)
 }
 
 @Composable
