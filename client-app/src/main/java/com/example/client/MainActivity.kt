@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(todoService) {
                 chatViewModel.setTodoService(todoService)
             }
-            
+
             ClientAppTheme {
                 MainScreen(
                     isConnected = isConnected,
@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
         val intent = Intent("com.example.server.TodoService").apply {
             setPackage("com.example.server")
         }
-        
+
         try {
             val result = bindService(intent, connection, Context.BIND_AUTO_CREATE)
             if (!result) {
@@ -137,10 +137,10 @@ class MainActivity : ComponentActivity() {
             todoCount = todoService?.getTodoCount() ?: 0
             completedCount = todoService?.getCompletedCount() ?: 0
             serverPid = todoService?.pid ?: 0
-            
+
             val dateFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
             lastRefresh = dateFormat.format(Date())
-            
+
             Log.d("MainActivity", "Data refreshed - ${todos.size} todos")
         } catch (e: RemoteException) {
             statusMessage = "Error communicating with service: ${e.message}"
@@ -171,14 +171,14 @@ fun MainScreen(
     chatViewModel: ChatViewModel
 ) {
     var selectedTab by remember { mutableStateOf(TabItem.TODO_LIST) }
-    
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
                     Text(
-                        "TODO Client App",
+                        "AI App (Client)",
                         fontWeight = FontWeight.Bold
                     )
                 },
@@ -261,9 +261,9 @@ fun TodoViewerScreen(
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
-                containerColor = if (isConnected) 
-                    MaterialTheme.colorScheme.primaryContainer 
-                else 
+                containerColor = if (isConnected)
+                    MaterialTheme.colorScheme.primaryContainer
+                else
                     MaterialTheme.colorScheme.surfaceVariant
             )
         ) {
@@ -280,10 +280,10 @@ fun TodoViewerScreen(
                     text = statusMessage,
                     style = MaterialTheme.typography.bodyMedium
                 )
-                
+
                 if (isConnected) {
                     Divider(modifier = Modifier.padding(vertical = 4.dp))
-                    
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -303,7 +303,7 @@ fun TodoViewerScreen(
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
-                        
+
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 text = "📊 Server Data",
@@ -330,9 +330,9 @@ fun TodoViewerScreen(
                 }
             }
         }
-        
+
         Spacer(modifier = Modifier.height(16.dp))
-        
+
         // アクションボタン
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -352,7 +352,7 @@ fun TodoViewerScreen(
                 ) {
                     Text("Disconnect")
                 }
-                
+
                 Button(
                     onClick = onRefresh
                 ) {
@@ -362,9 +362,9 @@ fun TodoViewerScreen(
                 }
             }
         }
-        
+
         Spacer(modifier = Modifier.height(16.dp))
-        
+
         // TODOリスト表示
         Card(
             modifier = Modifier.fillMaxSize(),
@@ -388,7 +388,7 @@ fun TodoViewerScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Medium
                     )
-                    
+
                     if (isConnected && todos.isNotEmpty()) {
                         Text(
                             text = "${todos.size} items",
@@ -397,15 +397,15 @@ fun TodoViewerScreen(
                         )
                     }
                 }
-                
+
                 Divider()
-                
+
                 // リスト表示
                 LazyColumn {
                     items(todos, key = { it.id }) { todo ->
                         TodoViewCard(todo = todo)
                     }
-                    
+
                     if (todos.isEmpty()) {
                         item {
                             Box(
@@ -415,9 +415,9 @@ fun TodoViewerScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = if (isConnected) 
-                                        "No todos from Server App yet.\nAdd some in the Server App!" 
-                                    else 
+                                    text = if (isConnected)
+                                        "No todos from Server App yet.\nAdd some in the Server App!"
+                                    else
                                         "Connect to Server App to view todos",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -438,9 +438,9 @@ fun TodoViewCard(todo: TodoItem) {
             .fillMaxWidth()
             .padding(vertical = 4.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (todo.isCompleted) 
-                MaterialTheme.colorScheme.surfaceVariant 
-            else 
+            containerColor = if (todo.isCompleted)
+                MaterialTheme.colorScheme.surfaceVariant
+            else
                 MaterialTheme.colorScheme.surface
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
@@ -455,15 +455,15 @@ fun TodoViewCard(todo: TodoItem) {
             Icon(
                 Icons.Default.Check,
                 contentDescription = if (todo.isCompleted) "Completed" else "Pending",
-                tint = if (todo.isCompleted) 
-                    MaterialTheme.colorScheme.primary 
-                else 
+                tint = if (todo.isCompleted)
+                    MaterialTheme.colorScheme.primary
+                else
                     MaterialTheme.colorScheme.outline,
                 modifier = Modifier.size(24.dp)
             )
-            
+
             Spacer(modifier = Modifier.width(12.dp))
-            
+
             // TODOテキスト
             Column(
                 modifier = Modifier.weight(1f)
@@ -472,9 +472,9 @@ fun TodoViewCard(todo: TodoItem) {
                     text = todo.title,
                     style = MaterialTheme.typography.bodyLarge,
                     textDecoration = if (todo.isCompleted) TextDecoration.LineThrough else null,
-                    color = if (todo.isCompleted) 
-                        MaterialTheme.colorScheme.onSurfaceVariant 
-                    else 
+                    color = if (todo.isCompleted)
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    else
                         MaterialTheme.colorScheme.onSurface
                 )
                 if (todo.description.isNotEmpty()) {
@@ -485,7 +485,7 @@ fun TodoViewCard(todo: TodoItem) {
                         textDecoration = if (todo.isCompleted) TextDecoration.LineThrough else null
                     )
                 }
-                
+
                 // 作成日時表示
                 val dateFormat = SimpleDateFormat("MM/dd HH:mm", Locale.getDefault())
                 Text(
@@ -494,7 +494,7 @@ fun TodoViewCard(todo: TodoItem) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                 )
             }
-            
+
             // 読み取り専用表示
             Text(
                 text = "👁️",

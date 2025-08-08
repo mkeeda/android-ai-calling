@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
     private var todos by mutableStateOf(listOf<TodoItem>())
     private var todoCount by mutableStateOf(0)
     private var completedCount by mutableStateOf(0)
-    
+
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             todoService = ITodoService.Stub.asInterface(service)
@@ -44,21 +44,21 @@ class MainActivity : ComponentActivity() {
             refreshData()
             Log.d("MainActivity", "TodoService connected")
         }
-        
+
         override fun onServiceDisconnected(name: ComponentName?) {
             todoService = null
             isServiceBound = false
             Log.d("MainActivity", "TodoService disconnected")
         }
     }
-    
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        
+
         // サービスに接続
         bindToTodoService()
-        
+
         setContent {
             ServerAppTheme {
                 Scaffold(
@@ -67,7 +67,7 @@ class MainActivity : ComponentActivity() {
                         CenterAlignedTopAppBar(
                             title = {
                                 Text(
-                                    "TODO Manager",
+                                    "TODO App (Server)",
                                     fontWeight = FontWeight.Bold
                                 )
                             },
@@ -92,12 +92,12 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
-    
+
     private fun bindToTodoService() {
         val intent = Intent("com.example.server.TodoService").apply {
             setPackage(packageName)
         }
-        
+
         try {
             val result = bindService(intent, connection, Context.BIND_AUTO_CREATE)
             Log.d("MainActivity", "Bind TodoService attempt: $result")
@@ -105,7 +105,7 @@ class MainActivity : ComponentActivity() {
             Log.e("MainActivity", "Error binding TodoService", e)
         }
     }
-    
+
     private fun refreshData() {
         try {
             todos = todoService?.getAllTodos() ?: emptyList()
@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
             Log.e("MainActivity", "Error refreshing data", e)
         }
     }
-    
+
     private fun addTodo(title: String, description: String) {
         try {
             todoService?.addTodo(title, description)
@@ -124,7 +124,7 @@ class MainActivity : ComponentActivity() {
             Log.e("MainActivity", "Error adding todo", e)
         }
     }
-    
+
     private fun toggleComplete(todoId: String) {
         try {
             todoService?.toggleComplete(todoId)
@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
             Log.e("MainActivity", "Error toggling complete", e)
         }
     }
-    
+
     private fun deleteTodo(todoId: String) {
         try {
             todoService?.deleteTodo(todoId)
@@ -142,7 +142,7 @@ class MainActivity : ComponentActivity() {
             Log.e("MainActivity", "Error deleting todo", e)
         }
     }
-    
+
     override fun onDestroy() {
         if (isServiceBound) {
             unbindService(connection)
@@ -165,7 +165,7 @@ fun TodoManagerScreen(
     onRefresh: () -> Unit
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
-    
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -187,7 +187,7 @@ fun TodoManagerScreen(
                     fontWeight = FontWeight.Medium
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -206,7 +206,7 @@ fun TodoManagerScreen(
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
-                    
+
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
                             text = "PID: ${Process.myPid()}",
@@ -219,7 +219,7 @@ fun TodoManagerScreen(
                         )
                     }
                 }
-                
+
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "📱 Clients can connect to view these todos in real-time",
@@ -228,9 +228,9 @@ fun TodoManagerScreen(
                 )
             }
         }
-        
+
         Spacer(modifier = Modifier.height(16.dp))
-        
+
         // アクションボタン
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -245,7 +245,7 @@ fun TodoManagerScreen(
                 Spacer(modifier = Modifier.width(4.dp))
                 Text("Add TODO")
             }
-            
+
             OutlinedButton(
                 onClick = onRefresh,
                 enabled = isServiceBound
@@ -253,9 +253,9 @@ fun TodoManagerScreen(
                 Text("Refresh")
             }
         }
-        
+
         Spacer(modifier = Modifier.height(16.dp))
-        
+
         // TODOリスト
         Card(
             modifier = Modifier.fillMaxSize(),
@@ -273,7 +273,7 @@ fun TodoManagerScreen(
                         onDelete = { onDeleteTodo(todo.id) }
                     )
                 }
-                
+
                 if (todos.isEmpty()) {
                     item {
                         Box(
@@ -291,7 +291,7 @@ fun TodoManagerScreen(
             }
         }
     }
-    
+
     if (showAddDialog) {
         AddTodoDialog(
             onDismiss = { showAddDialog = false },
@@ -314,9 +314,9 @@ fun TodoItemCard(
             .fillMaxWidth()
             .padding(vertical = 4.dp),
         colors = CardDefaults.cardColors(
-            containerColor = if (todo.isCompleted) 
-                MaterialTheme.colorScheme.surfaceVariant 
-            else 
+            containerColor = if (todo.isCompleted)
+                MaterialTheme.colorScheme.surfaceVariant
+            else
                 MaterialTheme.colorScheme.surface
         )
     ) {
@@ -334,7 +334,7 @@ fun TodoItemCard(
                     tint = if (todo.isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                 )
             }
-            
+
             // TODOテキスト
             Column(
                 modifier = Modifier.weight(1f)
@@ -354,7 +354,7 @@ fun TodoItemCard(
                     )
                 }
             }
-            
+
             // 削除ボタン
             IconButton(onClick = onDelete) {
                 Icon(
@@ -375,7 +375,7 @@ fun AddTodoDialog(
 ) {
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
-    
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add New TODO") },
